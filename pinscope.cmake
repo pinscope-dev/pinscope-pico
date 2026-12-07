@@ -4,6 +4,7 @@
 #   target_link_libraries(app pinscope pico_cyw43_arch_lwip_sys_freertos FreeRTOS-Kernel-Heap4 ...)
 #
 # and in code, once WiFi is up:  pinscope_start(&(pinscope_config_t){ .project_key = "psk_..." });
+# For the post-quantum handshake (X25519 + ML-KEM-768), call pinscope_use_post_quantum() before it.
 # lwipopts.h needs NO_SYS 0, LWIP_SOCKET 1 and LWIP_NETIF_LOOPBACK 1; the build says so if not.
 set(PINSCOPE_PICO_DIR ${CMAKE_CURRENT_LIST_DIR})
 # In the public library the core is in core/; in this repository two levels up.
@@ -19,6 +20,7 @@ add_library(pinscope INTERFACE)
 target_sources(pinscope INTERFACE
   ${PINSCOPE_CORE_DIR}/ps_core.c
   ${PINSCOPE_CORE_DIR}/ps_crypto.c
+  ${PINSCOPE_CORE_DIR}/ps_mlkem.c   # ML-KEM, linked only if the firmware calls pinscope_use_post_quantum()
   ${PINSCOPE_PICO_DIR}/ps_port_pico.c)
 target_include_directories(pinscope INTERFACE ${PINSCOPE_CORE_DIR})
 # PICO_CRT0_IMAGE_TYPE_TBYB: an updated image boots on trial ("try before you

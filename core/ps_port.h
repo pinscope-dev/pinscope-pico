@@ -89,6 +89,11 @@ void     ps_port_unlock(void);
 /* From the core: queue log text while already holding ps_port_lock(). */
 void     ps_log_locked(const char *text, size_t len);
 int      ps_port_task_start(void (*fn)(void *), uint32_t stack, uint8_t priority);
+/* Runs fn(arg) to the end with `stack` bytes of stack, for the one step whose
+ * stack does not fit the Pinscope task's (ML-KEM in the post-quantum
+ * handshake): on a short-lived task whose stack comes from the heap and goes
+ * back to it. Returns 0, or -1 when there was no memory for it. */
+int      ps_port_run_with_stack(void (*fn)(void *), void *arg, uint32_t stack);
 void     ps_port_logf(int level, const char *fmt, ...);
 
 /* Stable hardware id, [A-Za-z0-9_-]{4,40}. */

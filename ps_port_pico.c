@@ -180,6 +180,33 @@ void     ps_port_sleep(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 void     ps_port_lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
 void     ps_port_unlock(void) { xSemaphoreGive(s_lock); }
 
+typedef struct {
+    void (*fn)(void *);
+    void *arg;
+    TaskHandle_t caller;
+} big_run_t;
+
+static void big_run(void *p)
+{
+    big_run_t *r = (big_run_t *)p;
+    r->fn(r->arg);
+    xTaskNotifyGive(r->caller); /* r lives on the caller's stack: not touched after this */
+    vTaskDelete(NULL);
+}
+
+/* ML-KEM's stack does not fit the Pinscope task's: a short-lived task with its
+ * own, from the FreeRTOS heap and back to it. A task notification, not a
+ * semaphore, so it needs no allocation of its own. */
+int ps_port_run_with_stack(void (*fn)(void *), void *arg, uint32_t stack)
+{
+    big_run_t r = { fn, arg, xTaskGetCurrentTaskHandle() };
+    if (xTaskCreate(big_run, "pinscope-kem", stack / sizeof(StackType_t), &r, uxTaskPriorityGet(NULL), NULL) != pdPASS) {
+        return -1;
+    }
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    return 0;
+}
+
 int ps_port_task_start(void (*fn)(void *), uint32_t stack, uint8_t priority)
 {
     (void)priority;

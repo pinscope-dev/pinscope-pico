@@ -48,6 +48,11 @@ target_compile_definitions(pinscope_pico PRIVATE
   WIFI_PASSWORD=\"${WIFI_PASSWORD}\"
   PINSCOPE_KEY=\"${PINSCOPE_KEY}\"
 )
+# -DPINSCOPE_PQ=ON: the post-quantum handshake, as pinscope_use_post_quantum() would.
+option(PINSCOPE_PQ "Post-quantum handshake (X25519 + ML-KEM-768)" OFF)
+if(PINSCOPE_PQ)
+  target_compile_definitions(pinscope_pico PRIVATE PS_PQ=1)
+endif()
 target_link_libraries(pinscope_pico pinscope pico_stdlib pico_cyw43_arch_lwip_sys_freertos FreeRTOS-Kernel-Heap4)
 pico_enable_stdio_usb(pinscope_pico 1)
 pico_enable_stdio_uart(pinscope_pico 0)

@@ -48,6 +48,18 @@ pinscope_start(&(pinscope_config_t){ .project_key = "psk_..." });
 `lwipopts.h` needs `NO_SYS 0`, `LWIP_SOCKET 1` and `LWIP_NETIF_LOOPBACK 1`; the
 build says so if not. `printf` output becomes the device log.
 
+## Post-quantum handshake (optional)
+
+Call `pinscope_use_post_quantum();` before `pinscope_start()` (or build the
+sample with `-DPINSCOPE_PQ=ON`) to agree the session keys with X25519 and
+ML-KEM-768 (FIPS 203) together, as browsers now do for HTTPS, so traffic
+recorded today stays closed even if X25519 is broken later. As on the ESP32,
+ML-KEM runs on a short-lived task with a 6 KB stack and gives all its memory
+back before the session starts, so the RAM held while connected stays the
+same. It adds 14.7 KB of flash. ML-KEM is
+[mlkem-native](https://github.com/pq-code-package/mlkem-native) (Apache-2.0,
+ISC or MIT), in `mlkem/`. The server still proves who it is with X25519.
+
 Documentation: https://pinscope.dev/docs/pico
 
 ## Licence
