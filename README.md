@@ -68,4 +68,4 @@ Source-available: the licence in `LICENSE` allows use in any product, including
 commercial ones, for connecting to [Pinscope](https://pinscope.dev). Questions:
 hello@pinscope.dev.
 
-News and releases: [LinkedIn](https://www.linkedin.com/company/pinscope-dev) · [X](https://x.com/pinscope_dev)
+News and releases: [X](https://x.com/pinscope_dev)
