@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: LicenseRef-Pinscope-Device-1.0
  * Copyright (c) 2026 Pinscope. See LICENSE: for use with the Pinscope service only. */
 /*
- * Pinscope platform layer for the Raspberry Pi Pico 2 W (RP2350 + CYW43):
- * Pico SDK, FreeRTOS and lwIP sockets. Updates go to the other of two A/B
- * partitions and boot "try before you buy", so the bootrom returns to the
- * previous image unless the new one is confirmed. Internal, not in the
- * public component.
+ * Pinscope platform layer for the RP2350 under the Pico SDK, FreeRTOS and
+ * lwIP sockets: the Pico 2 W (WiFi through the CYW43, the default) or a board
+ * with another lwIP interface, such as WIZnet's EVB-Pico2 boards
+ * (PS_PICO_CYW43=0, eth/ps_wiznet.c), where the default netif is used.
+ * Updates go to the other of two A/B partitions and boot "try before you
+ * buy", so the bootrom returns to the previous image unless the new one is
+ * confirmed. Internal, not in the public component.
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -25,7 +27,17 @@
 #include "hardware/watchdog.h"
 #include "pico/time.h"
 #include "pico/bootrom.h"
+#ifndef PS_PICO_CYW43
+#define PS_PICO_CYW43 1
+#endif
+#ifndef PS_PICO_BOARD
+#define PS_PICO_BOARD "pico2_w"
+#endif
+#if PS_PICO_CYW43
 #include "pico/cyw43_arch.h"
+#else
+#include "lwip/netif.h"
+#endif
 #include "pico/flash.h"
 #include "pico/stdio/driver.h"
 #include "pico/stdlib.h"
@@ -241,7 +253,7 @@ void ps_port_info(char *buf, size_t len)
 {
     char build[17];
     build_id_hex(build, 16);
-    snprintf(buf, len, "chip=rp2350;board=pico2_w;fw=;sdk=%s;reset=%s;elf=%s;boot=%08x", PICO_SDK_VERSION_STRING, s_reset,
+    snprintf(buf, len, "chip=rp2350;board=" PS_PICO_BOARD ";fw=;sdk=%s;reset=%s;elf=%s;boot=%08x", PICO_SDK_VERSION_STRING, s_reset,
              build, (unsigned)boot_id());
 }
 
@@ -558,10 +570,12 @@ void ps_port_sys_metrics(uint16_t mask)
     if (mask & PINSCOPE_M_STACK) {
         pinscope_metric("stack/pinscope", (double)(uxTaskGetStackHighWaterMark(s_task) * sizeof(StackType_t)));
     }
+#if PS_PICO_CYW43
     int32_t rssi;
     if ((mask & PINSCOPE_M_RSSI) && cyw43_wifi_get_rssi(&cyw43_state, &rssi) == 0) {
         pinscope_metric("rssi", (double)rssi);
     }
+#endif
     if (mask & PINSCOPE_M_TEMP) {
         /* The on-chip sensor is the last ADC input: 27 °C at 0.706 V, -1.721 mV/°C. */
         adc_select_input(NUM_ADC_CHANNELS - 1);
@@ -587,7 +601,11 @@ int ps_local_open(uint16_t port)
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port);
     /* The device's own address, which lwIP loops back (LWIP_NETIF_LOOPBACK). */
+#if PS_PICO_CYW43
     const ip4_addr_t *own = netif_ip4_addr(&cyw43_state.netif[CYW43_ITF_STA]);
+#else
+    const ip4_addr_t *own = netif_default ? netif_ip4_addr(netif_default) : NULL;
+#endif
     addr.sin_addr.s_addr = own && !ip4_addr_isany(own) ? ip4_addr_get_u32(own) : htonl(INADDR_LOOPBACK);
     if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 && !ps_sock_inprogress()) {
         lwip_close(fd);
@@ -655,7 +673,17 @@ void ps_local_flush(void) {}
 bool ps_local_ready(void) { return false; }
 void ps_local_poll(const fd_set *readable) { (void)readable; }
 
+#if PS_PICO_CYW43
 bool ps_port_network_ready(void) { return cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA) == CYW43_LINK_UP; }
+#else
+/* Another interface: ready once the default netif is up, has its link and an
+ * address. netif_default is read without the core lock, as the CYW43 status is. */
+bool ps_port_network_ready(void)
+{
+    struct netif *n = netif_default;
+    return n && netif_is_up(n) && netif_is_link_up(n) && !ip4_addr_isany(netif_ip4_addr(n));
+}
+#endif
 
 int ps_port_resolve(const char *host, uint8_t *scratch, size_t len, uint32_t *addr)
 {

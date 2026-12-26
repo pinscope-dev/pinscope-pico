@@ -20,6 +20,8 @@
 #define MEMP_NUM_NETCONN            12
 #define MEMP_NUM_TCP_PCB            12
 #define LWIP_TCPIP_CORE_LOCKING_INPUT 1
+/* errno and its codes from the C library's <errno.h> (newlib or picolibc). */
+#define LWIP_ERRNO_STDINCLUDE       1
 
 #define TCPIP_THREAD_STACKSIZE      2048
 #define DEFAULT_THREAD_STACKSIZE    1024

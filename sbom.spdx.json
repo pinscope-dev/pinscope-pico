@@ -5,7 +5,7 @@
   "name": "pinscope-pico-0.2.0",
   "documentNamespace": "https://pinscope.dev/spdx/pinscope-pico-0.2.0-9a858c08-ba65-53c3-b564-1866746cf1b6",
   "creationInfo": {
-    "created": "2026-12-07T19:27:59Z",
+    "created": "2026-12-27T00:19:31Z",
     "creators": [
       "Organization: Pinscope (security@pinscope.dev)",
       "Tool: component-sbom.py"

@@ -2,7 +2,8 @@
 
 Remote access, logs, metrics, HardFault reports and A/B firmware updates for the
 Pico 2 W with the Pico SDK, over one outbound connection to
-[Pinscope](https://pinscope.dev). About 9 KB of RAM, no TLS library.
+[Pinscope](https://pinscope.dev). About 9 KB of RAM, no TLS library. Also for
+WIZnet's Ethernet boards with the same RP2350: [W5500, W6100 and W6300](#ethernet-wiznet-w5500-w6100-and-w6300).
 
 Featured on [Hackaday](https://hackaday.com/2026/11/27/esp32-remote-access-done-light/) and [CNX Software](https://www.cnx-software.com/2026/11/25/pinscope-a-web-based-remote-access-and-vulnerability-tracking-solution-for-esp32-zephyr-pico-2-w-and-linux-sbcs/).
 
@@ -47,6 +48,36 @@ pinscope_start(&(pinscope_config_t){ .project_key = "psk_..." });
 
 `lwipopts.h` needs `NO_SYS 0`, `LWIP_SOCKET 1` and `LWIP_NETIF_LOOPBACK 1`; the
 build says so if not. `printf` output becomes the device log.
+
+## Ethernet: WIZnet W5500, W6100 and W6300
+
+For the W5500-EVB-Pico2, W6100-EVB-Pico2 and W6300-EVB-Pico2. No WiFi settings,
+the cable and DHCP are enough:
+
+```sh
+PINSCOPE_KEY=psk_... cmake -S sample -B build -G Ninja -DPINSCOPE_NET=w5500   # or w6100, w6300
+cmake --build build
+```
+
+These boards have 2 MB of flash: for updates use `sample/partitions-2m.json`.
+
+The chip is driven by WIZnet's own
+[ioLibrary_Driver](https://github.com/Wiznet/ioLibrary_Driver) (MIT), and the
+W6300 by the QSPI code of [WIZnet-PICO-C](https://github.com/WIZnet-ioNIC/WIZnet-PICO-C)
+too, both downloaded into `build/` at a fixed version. `eth/ps_wiznet.c` joins
+them to lwIP and FreeRTOS, so your code uses lwIP's sockets as it would over
+WiFi. In your own project:
+
+```cmake
+include(pinscope-pico/pinscope.cmake)
+include(pinscope-pico/eth/wiznet.cmake)
+pinscope_wiznet(w5500)
+target_link_libraries(app pinscope pinscope_wiznet pico_async_context_freertos
+  pico_lwip_freertos FreeRTOS-Kernel-Heap4)
+```
+
+then `ps_wiznet_start()` before `pinscope_start()`, as in `sample/main.c`. Other
+pins: `eth/ps_wiznet.h`.
 
 ## Post-quantum handshake (optional)
 

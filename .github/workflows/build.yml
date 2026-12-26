@@ -1,0 +1,23 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        net: [wifi, w5500, w6100, w6300]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+      - name: Build the sample
+        env:
+          PINSCOPE_KEY: psk_build_only
+          WIFI_SSID: none
+          WIFI_PASSWORD: none
+        run: cmake -S sample -B build -G Ninja -DPINSCOPE_NET=${{ matrix.net }} && cmake --build build
