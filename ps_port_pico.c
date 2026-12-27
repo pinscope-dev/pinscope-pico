@@ -58,6 +58,10 @@
 #error "Pinscope needs MEMP_NUM_NETCONN of at least 6 in lwipopts.h: the tunnel, a local server, the stream to it, DNS"
 #endif
 
+#if !MEM_LIBC_MALLOC && MEM_SIZE < 32 * 1024
+#warning "Pinscope: MEM_SIZE in lwipopts.h is small. A large page can fill lwIP's heap and stop the network; see sample/lwipopts.h"
+#endif
+
 static SemaphoreHandle_t s_lock;
 static TaskHandle_t      s_task;
 static bool              s_capture;
@@ -260,7 +264,9 @@ void ps_port_info(char *buf, size_t len)
 /* ---- small persistent store: the last flash sector, "key=value" lines ---- */
 
 #define KV_OFFSET (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)
-#define KV_TEXT   ((const char *)(XIP_BASE + KV_OFFSET))
+/* Read at its place in the chip: with a partition table XIP_BASE is the running
+ * partition, and reading past the end of it faults. Uncached, so never stale. */
+#define KV_TEXT   ((const char *)(XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE + KV_OFFSET))
 
 int ps_port_kv_get(const char *key, char *buf, size_t len)
 {
@@ -389,21 +395,26 @@ static struct {
     uint32_t boot_addr;  /* XIP address of the new image, for the reboot */
 } s_ota;
 
-static __attribute__((aligned(4))) uint8_t s_workarea[3264]; /* bootrom scratch */
+static __attribute__((aligned(4))) uint8_t s_workarea[FLASH_SECTOR_SIZE]; /* bootrom scratch; explicit_buy needs a whole sector */
 
 /* Updates need the A/B partition table (picotool partition create); without
- * one the bootrom has nowhere to put a second image. */
+ * one the bootrom names the running image itself as the target. So count the
+ * partitions. Asking for the target here would do harm in a second way: while an
+ * image is on trial the bootrom would forget to retire the previous one when this
+ * one is bought, and the next power cycle could start the previous one. */
 bool ps_port_ota_supported(void)
 {
-    resident_partition_t part;
-    rom_flash_flush_cache();
-    return rom_get_uf2_target_partition(s_workarea, sizeof(s_workarea), 0xe48bff59u /* rp2350-arm-s */, &part) >= 0;
+    uint32_t info[4] = { 0 };
+    return rom_get_partition_table_info(info, 4, PT_INFO_PT_INFO) > 1 && (info[1] & 0xffu) >= 2;
 }
 
 int ps_port_ota_begin(uint32_t size)
 {
     (void)size;
     memset(&s_ota, 0, sizeof(s_ota));
+    if (!ps_port_ota_supported()) {
+        return -1;
+    }
     s_ota.open = true;
     return 0;
 }
@@ -523,12 +534,17 @@ __attribute__((constructor)) static void trial_watch(void)
 
 void ps_port_ota_confirm(void)
 {
-    if (rom_get_last_boot_type() == BOOT_TYPE_FLASH_UPDATE &&
-        rom_explicit_buy(s_workarea, sizeof(s_workarea)) == BOOTROM_OK) {
-        s_bought = true;
-        cancel_repeating_timer(&s_trial_timer);
-        watchdog_disable();
+    if (!ps_port_ota_on_trial()) {
+        return;
     }
+    int rc = rom_explicit_buy(s_workarea, sizeof(s_workarea));
+    if (rc != BOOTROM_OK) {
+        ps_port_logf(PS_LOG_ERROR, "the bootrom did not accept the new firmware (%d)", rc);
+        return;
+    }
+    s_bought = true;
+    cancel_repeating_timer(&s_trial_timer);
+    watchdog_disable();
 }
 
 bool ps_port_ota_on_trial(void)

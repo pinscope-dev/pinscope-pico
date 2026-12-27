@@ -186,6 +186,7 @@ static struct pbuf *receive(void)
     }
     uint8_t head[2];
     wiz_recv_data(0, head, sizeof(head));
+    command(Sn_CR_RECV); /* without it the next read starts at the length again */
     uint16_t total = (uint16_t)((head[0] << 8) | head[1]);
     if (total < 2 + 14 || total > avail || total - 2 > FRAME_MAX) {
         open_macraw(); /* out of step with the buffer: start the socket again */

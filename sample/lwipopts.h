@@ -6,6 +6,17 @@
  * own web server at its own address. */
 #include "lwipopts_common.h"
 
+/* A page read through Pinscope is in lwIP's heap several times at once: in the
+ * web server's connection, on the loopback, and in the tunnel. When that heap
+ * is full not even an ACK can be sent and nothing moves again, so it must hold
+ * all of it: three send buffers, two receive windows and the loopback queue. */
+#undef MEM_SIZE
+#define MEM_SIZE                    (48 * 1024)
+#undef TCP_WND
+#define TCP_WND                     (4 * TCP_MSS)
+#undef TCP_SND_BUF
+#define TCP_SND_BUF                 (4 * TCP_MSS)
+
 #undef NO_SYS
 #define NO_SYS                      0
 #undef LWIP_SOCKET
@@ -16,7 +27,7 @@
 #define LWIP_SO_RCVTIMEO            1
 #define LWIP_TIMEVAL_PRIVATE        0
 #define LWIP_NETIF_LOOPBACK         1
-#define LWIP_LOOPBACK_MAX_PBUFS     16
+#define LWIP_LOOPBACK_MAX_PBUFS     8
 #define MEMP_NUM_NETCONN            12
 #define MEMP_NUM_TCP_PCB            12
 #define LWIP_TCPIP_CORE_LOCKING_INPUT 1

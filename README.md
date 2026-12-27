@@ -47,7 +47,9 @@ pinscope_start(&(pinscope_config_t){ .project_key = "psk_..." });
 ```
 
 `lwipopts.h` needs `NO_SYS 0`, `LWIP_SOCKET 1` and `LWIP_NETIF_LOOPBACK 1`; the
-build says so if not. `printf` output becomes the device log.
+build says so if not. Take `MEM_SIZE`, `TCP_WND`, `TCP_SND_BUF` and
+`LWIP_LOOPBACK_MAX_PBUFS` from `sample/lwipopts.h` too: with less memory a
+large page can stop the network. `printf` output becomes the device log.
 
 ## Ethernet: WIZnet W5500, W6100 and W6300
 
