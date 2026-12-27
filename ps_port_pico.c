@@ -291,13 +291,26 @@ int ps_port_kv_get(const char *key, char *buf, size_t len)
     return -1;
 }
 
-static uint8_t s_sector[FLASH_SECTOR_SIZE];
-
-static void kv_write(void *arg)
+/* One flash sector of RAM, needed only for the moment of storing a setting,
+ * starting an update or confirming one: from the FreeRTOS heap and back to it.
+ * A busy application may have none to spare just now, so it waits a little. */
+static void *sector_alloc(void)
 {
-    (void)arg;
+    void *p = pvPortMalloc(FLASH_SECTOR_SIZE);
+    for (int i = 0; !p && i < 20; i++) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        p = pvPortMalloc(FLASH_SECTOR_SIZE);
+    }
+    if (!p) {
+        ps_port_logf(PS_LOG_ERROR, "no %u bytes of FreeRTOS heap to write flash", (unsigned)FLASH_SECTOR_SIZE);
+    }
+    return p;
+}
+
+static void kv_write(void *sector)
+{
     flash_range_erase(KV_OFFSET, FLASH_SECTOR_SIZE);
-    flash_range_program(KV_OFFSET, s_sector, FLASH_SECTOR_SIZE);
+    flash_range_program(KV_OFFSET, sector, FLASH_SECTOR_SIZE);
 }
 
 /* Rewrites the sector with this key changed; the other keys are kept. */
@@ -305,25 +318,31 @@ int ps_port_kv_set(const char *key, const char *value)
 {
     size_t k = strlen(key), used = 0;
     const char *p = KV_TEXT, *end = KV_TEXT + FLASH_SECTOR_SIZE;
-    memset(s_sector, 0xff, sizeof(s_sector));
+    char *sector = sector_alloc();
+    if (!sector) {
+        return -1;
+    }
+    memset(sector, 0xff, FLASH_SECTOR_SIZE);
     while (p < end && *p != (char)0xff && *p) {
         const char *nl = memchr(p, '\n', (size_t)(end - p));
         if (!nl) {
             break;
         }
         size_t line = (size_t)(nl - p) + 1;
-        if (!(line > k + 1 && !memcmp(p, key, k) && p[k] == '=') && used + line <= sizeof(s_sector)) {
-            memcpy(s_sector + used, p, line);
+        if (!(line > k + 1 && !memcmp(p, key, k) && p[k] == '=') && used + line <= FLASH_SECTOR_SIZE) {
+            memcpy(sector + used, p, line);
             used += line;
         }
         p = nl + 1;
     }
-    int n = snprintf((char *)s_sector + used, sizeof(s_sector) - used, "%s=%s\n", key, value);
-    if (n < 0 || used + (size_t)n >= sizeof(s_sector)) {
-        return -1;
+    int rc = -1;
+    int n = snprintf(sector + used, FLASH_SECTOR_SIZE - used, "%s=%s\n", key, value);
+    if (n >= 0 && used + (size_t)n < FLASH_SECTOR_SIZE) {
+        sector[used + (size_t)n] = (char)0xff; /* snprintf's NUL is not part of the store */
+        rc = flash_safe_execute(kv_write, sector, 1000) == PICO_OK ? 0 : -1;
     }
-    s_sector[used + (size_t)n] = 0xff; /* snprintf's NUL is not part of the store */
-    return flash_safe_execute(kv_write, NULL, 1000) == PICO_OK ? 0 : -1;
+    vPortFree(sector);
+    return rc;
 }
 
 /* Everything printed with printf goes to Pinscope too, a line at a time. In an
@@ -395,8 +414,6 @@ static struct {
     uint32_t boot_addr;  /* XIP address of the new image, for the reboot */
 } s_ota;
 
-static __attribute__((aligned(4))) uint8_t s_workarea[FLASH_SECTOR_SIZE]; /* bootrom scratch; explicit_buy needs a whole sector */
-
 /* Updates need the A/B partition table (picotool partition create); without
  * one the bootrom names the running image itself as the target. So count the
  * partitions. Asking for the target here would do harm in a second way: while an
@@ -446,8 +463,14 @@ static int ota_block(const struct uf2_block *b)
         resident_partition_t part;
         s_ota.family = b->file_size;
         s_ota.blocks = b->num_blocks;
+        void *scratch = sector_alloc();
+        if (!scratch) {
+            return -1;
+        }
         rom_flash_flush_cache();
-        if (rom_get_uf2_target_partition(s_workarea, sizeof(s_workarea), s_ota.family, &part) < 0) {
+        int rc = rom_get_uf2_target_partition(scratch, FLASH_SECTOR_SIZE, s_ota.family, &part);
+        vPortFree(scratch);
+        if (rc < 0) {
             return -1;
         }
         s_ota.first = ((part.permissions_and_location & PICOBIN_PARTITION_LOCATION_FIRST_SECTOR_BITS) >>
@@ -537,7 +560,12 @@ void ps_port_ota_confirm(void)
     if (!ps_port_ota_on_trial()) {
         return;
     }
-    int rc = rom_explicit_buy(s_workarea, sizeof(s_workarea));
+    void *scratch = sector_alloc(); /* explicit_buy needs a whole sector */
+    if (!scratch) {
+        return; /* tried again on the next connection, while the trial lasts */
+    }
+    int rc = rom_explicit_buy(scratch, FLASH_SECTOR_SIZE);
+    vPortFree(scratch);
     if (rc != BOOTROM_OK) {
         ps_port_logf(PS_LOG_ERROR, "the bootrom did not accept the new firmware (%d)", rc);
         return;

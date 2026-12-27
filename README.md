@@ -2,7 +2,8 @@
 
 Remote access, logs, metrics, HardFault reports and A/B firmware updates for the
 Pico 2 W with the Pico SDK, over one outbound connection to
-[Pinscope](https://pinscope.dev). About 9 KB of RAM, no TLS library. Also for
+[Pinscope](https://pinscope.dev). About 9 KB of RAM (and 4 KB more
+for a moment while it writes flash), no TLS library. Also for
 WIZnet's Ethernet boards with the same RP2350: [W5500, W6100 and W6300](#ethernet-wiznet-w5500-w6100-and-w6300).
 
 Featured on [Hackaday](https://hackaday.com/2026/11/27/esp32-remote-access-done-light/) and [CNX Software](https://www.cnx-software.com/2026/11/25/pinscope-a-web-based-remote-access-and-vulnerability-tracking-solution-for-esp32-zephyr-pico-2-w-and-linux-sbcs/).
