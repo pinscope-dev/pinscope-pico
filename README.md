@@ -96,6 +96,14 @@ ISC or MIT), in `mlkem/`. The server still proves who it is with X25519.
 
 Documentation: https://pinscope.dev/docs/pico
 
+## Free tools in the browser
+
+No account needed, and your files stay in the browser:
+
+- [Cortex-M HardFault decoder](https://pinscope.dev/tools/cortex-m-hardfault-decoder): CFSR,
+  HFSR and the fault addresses explained.
+- [UF2 converter](https://pinscope.dev/tools/uf2-converter): UF2 to .bin and back.
+
 ## Licence
 
 Source-available: the licence in `LICENSE` allows use in any product, including
